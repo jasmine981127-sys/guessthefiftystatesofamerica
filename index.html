@@ -1,0 +1,458 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Guess the 50 U.S. States (Map)</title>
+  <style>
+    body{
+      font-family: system-ui, -apple-system, "Noto Sans TC", sans-serif;
+      background:#f4f6fb; margin:0; padding:24px;
+    }
+    .box{
+      max-width: 980px;
+      margin:auto;
+      background:#fff;
+      padding:24px;
+      border-radius:16px;
+      box-shadow:0 10px 30px rgba(0,0,0,.1);
+    }
+    .top{
+      display:flex; gap:16px; flex-wrap:wrap; align-items:flex-end;
+    }
+    h1{ margin:0; }
+    .hint{ margin:6px 0 0; color:#444; }
+    .control{
+      margin-left:auto;
+      display:flex; gap:8px; flex-wrap:wrap;
+      align-items:center;
+    }
+    input{
+      padding:12px 12px;
+      font-size:16px;
+      width:260px;
+      border:1px solid #ddd;
+      border-radius:12px;
+      outline:none;
+    }
+    button{
+      padding:12px 14px;
+      font-size:16px;
+      border:0;
+      border-radius:12px;
+      cursor:pointer;
+    }
+    .meta{
+      margin-top:12px;
+      display:flex; gap:16px; flex-wrap:wrap;
+      color:#222;
+    }
+    .msg{ color:#b00020; min-height: 1.2em; }
+    .mapWrap{
+      margin-top:18px;
+      display:grid;
+      grid-template-columns: 1fr;
+      gap: 18px;
+    }
+
+    /* Grid “map” */
+    .grid{
+      display:grid;
+      grid-template-columns: repeat(12, 42px);
+      grid-auto-rows: 42px;
+      gap:6px;
+      justify-content:center;
+      user-select:none;
+    }
+    .tile{
+      border-radius:10px;
+      border:1px solid #e3e6ee;
+      display:flex;
+      align-items:center;
+      justify-content:center;
+      font-weight:700;
+      letter-spacing:.5px;
+      background:#fafbff;
+      color:#2b2b2b;
+      position:relative;
+    }
+    .tile span{
+      font-size:12px;
+    }
+    .tile.guessed{
+      background:#dff7df;
+      border-color:#9ed59e;
+      color:#0a5a0a;
+    }
+    .tile.empty{
+      background:transparent;
+      border:none;
+    }
+    .legend{
+      text-align:center;
+      color:#555;
+      font-size:14px;
+    }
+
+    @media (max-width: 700px){
+      .grid{ grid-template-columns: repeat(10, 32px); grid-auto-rows:32px; }
+      .tile{ border-radius:8px; }
+      .tile span{ font-size:11px; }
+      input{ width: 220px; }
+    }
+  </style>
+</head>
+<body>
+  <div class="box">
+    <div class="top">
+      <div>
+        <h1>🇺🇸 Guess the 50 U.S. States</h1>
+        <div class="hint">Type a state name in English (e.g. <b>California</b>). Press Enter.</div>
+      </div>
+
+      <div class="control">
+        <input id="guess" placeholder="Type a state…" autocomplete="off">
+        <button id="btn">Submit</button>
+        <button id="reset">Reset</button>
+      </div>
+    </div>
+
+    <div class="meta">
+      <div><b id="status">Guessed: 0 / 50</b></div>
+      <div class="msg" id="msg"></div>
+    </div>
+
+    <div class="mapWrap">
+      <div class="legend">Grid map (each tile = a state). Correct answers turn green.</div>
+      <div class="grid" id="grid"></div>
+    </div>
+  </div>
+
+<script>
+/**
+ * Grid layout idea: tile grid map (not geographic-accurate, but "map-like").
+ * Each entry: { abbr, name, row, col }
+ * row/col are 1-based positions in a 12-col grid (desktop).
+ */
+const tiles = [
+  // Row 1
+  {abbr:"WA", name:"Washington", row:1, col:2},
+  {abbr:"MT", name:"Montana", row:1, col:5},
+  {abbr:"ND", name:"North Dakota", row:1, col:7},
+  {abbr:"MN", name:"Minnesota", row:1, col:8},
+  {abbr:"WI", name:"Wisconsin", row:1, col:9},
+  {abbr:"MI", name:"Michigan", row:1, col:10},
+  {abbr:"VT", name:"Vermont", row:1, col:11},
+  {abbr:"ME", name:"Maine", row:1, col:12},
+
+  // Row 2
+  {abbr:"OR", name:"Oregon", row:2, col:2},
+  {abbr:"ID", name:"Idaho", row:2, col:4},
+  {abbr:"WY", name:"Wyoming", row:2, col:5},
+  {abbr:"SD", name:"South Dakota", row:2, col:7},
+  {abbr:"IA", name:"Iowa", row:2, col:8},
+  {abbr:"IL", name:"Illinois", row:2, col:9},
+  {abbr:"IN", name:"Indiana", row:2, col:10},
+  {abbr:"NH", name:"New Hampshire", row:2, col:11},
+  {abbr:"MA", name:"Massachusetts", row:2, col:12},
+
+  // Row 3
+  {abbr:"CA", name:"California", row:3, col:1},
+  {abbr:"NV", name:"Nevada", row:3, col:2},
+  {abbr:"UT", name:"Utah", row:3, col:4},
+  {abbr:"CO", name:"Colorado", row:3, col:5},
+  {abbr:"NE", name:"Nebraska", row:3, col:7},
+  {abbr:"MO", name:"Missouri", row:3, col:8},
+  {abbr:"KY", name:"Kentucky", row:3, col:9},
+  {abbr:"OH", name:"Ohio", row:3, col:10},
+  {abbr:"PA", name:"Pennsylvania", row:3, col:11},
+  {abbr:"NJ", name:"New Jersey", row:3, col:12},
+
+  // Row 4
+  {abbr:"AZ", name:"Arizona", row:4, col:2},
+  {abbr:"NM", name:"New Mexico", row:4, col:4},
+  {abbr:"KS", name:"Kansas", row:4, col:7},
+  {abbr:"AR", name:"Arkansas", row:4, col:8},
+  {abbr:"TN", name:"Tennessee", row:4, col:9},
+  {abbr:"WV", name:"West Virginia", row:4, col:10},
+  {abbr:"VA", name:"Virginia", row:4, col:11},
+  {abbr:"MD", name:"Maryland", row:4, col:12},
+
+  // Row 5
+  {abbr:"TX", name:"Texas", row:5, col:4},
+  {abbr:"OK", name:"Oklahoma", row:5, col:6},
+  {abbr:"LA", name:"Louisiana", row:5, col:7},
+  {abbr:"MS", name:"Mississippi", row:5, col:8},
+  {abbr:"AL", name:"Alabama", row:5, col:9},
+  {abbr:"GA", name:"Georgia", row:5, col:10},
+  {abbr:"SC", name:"South Carolina", row:5, col:11},
+  {abbr:"NC", name:"North Carolina", row:5, col:12},
+
+  // Row 6
+  {abbr:"AK", name:"Alaska", row:6, col:1},
+  {abbr:"HI", name:"Hawaii", row:6, col:2},
+  {abbr:"FL", name:"Florida", row:6, col:10},
+  {abbr:"CT", name:"Connecticut", row:6, col:11},
+  {abbr:"RI", name:"Rhode Island", row:6, col:12},
+
+  // Extras placed near right side
+  {abbr:"NY", name:"New York", row:2, col:10},      // (already filled by IN in row2 col10; we'll shift IN)
+  {abbr:"DE", name:"Delaware", row:4, col:12},      // shares with MD; we'll place separate below
+];
+
+// Because we had overlaps in the quick sketch, we'll define a clean, non-overlap map below:
+const map = [
+  {abbr:"WA", name:"Washington", r:1, c:2},
+  {abbr:"MT", name:"Montana", r:1, c:5},
+  {abbr:"ND", name:"North Dakota", r:1, c:7},
+  {abbr:"MN", name:"Minnesota", r:1, c:8},
+  {abbr:"WI", name:"Wisconsin", r:1, c:9},
+  {abbr:"MI", name:"Michigan", r:1, c:10},
+  {abbr:"VT", name:"Vermont", r:1, c:11},
+  {abbr:"ME", name:"Maine", r:1, c:12},
+
+  {abbr:"OR", name:"Oregon", r:2, c:2},
+  {abbr:"ID", name:"Idaho", r:2, c:4},
+  {abbr:"WY", name:"Wyoming", r:2, c:5},
+  {abbr:"SD", name:"South Dakota", r:2, c:7},
+  {abbr:"IA", name:"Iowa", r:2, c:8},
+  {abbr:"IL", name:"Illinois", r:2, c:9},
+  {abbr:"IN", name:"Indiana", r:2, c:10},
+  {abbr:"NH", name:"New Hampshire", r:2, c:11},
+  {abbr:"MA", name:"Massachusetts", r:2, c:12},
+
+  {abbr:"CA", name:"California", r:3, c:1},
+  {abbr:"NV", name:"Nevada", r:3, c:2},
+  {abbr:"UT", name:"Utah", r:3, c:4},
+  {abbr:"CO", name:"Colorado", r:3, c:5},
+  {abbr:"NE", name:"Nebraska", r:3, c:7},
+  {abbr:"MO", name:"Missouri", r:3, c:8},
+  {abbr:"KY", name:"Kentucky", r:3, c:9},
+  {abbr:"OH", name:"Ohio", r:3, c:10},
+  {abbr:"PA", name:"Pennsylvania", r:3, c:11},
+  {abbr:"NJ", name:"New Jersey", r:3, c:12},
+
+  {abbr:"AZ", name:"Arizona", r:4, c:2},
+  {abbr:"NM", name:"New Mexico", r:4, c:4},
+  {abbr:"KS", name:"Kansas", r:4, c:7},
+  {abbr:"AR", name:"Arkansas", r:4, c:8},
+  {abbr:"TN", name:"Tennessee", r:4, c:9},
+  {abbr:"WV", name:"West Virginia", r:4, c:10},
+  {abbr:"VA", name:"Virginia", r:4, c:11},
+  {abbr:"MD", name:"Maryland", r:4, c:12},
+
+  {abbr:"TX", name:"Texas", r:5, c:4},
+  {abbr:"OK", name:"Oklahoma", r:5, c:6},
+  {abbr:"LA", name:"Louisiana", r:5, c:7},
+  {abbr:"MS", name:"Mississippi", r:5, c:8},
+  {abbr:"AL", name:"Alabama", r:5, c:9},
+  {abbr:"GA", name:"Georgia", r:5, c:10},
+  {abbr:"SC", name:"South Carolina", r:5, c:11},
+  {abbr:"NC", name:"North Carolina", r:5, c:12},
+
+  {abbr:"AK", name:"Alaska", r:6, c:1},
+  {abbr:"HI", name:"Hawaii", r:6, c:2},
+  {abbr:"FL", name:"Florida", r:6, c:10},
+  {abbr:"CT", name:"Connecticut", r:6, c:11},
+  {abbr:"RI", name:"Rhode Island", r:6, c:12},
+
+  // Missing states (placed near east/north)
+  {abbr:"NY", name:"New York", r:2, c:11}, // We'll shift NH to r2 c12? Instead, place NY r2 c10? conflicts. We'll place extra row:
+  {abbr:"DE", name:"Delaware", r:5, c:12}, // conflicts NC; we'll use extra row:
+  {abbr:"HI2", name:"", r:0, c:0}
+];
+
+// We'll use a fixed list of 50 states, and a clean position map (no overlaps) below:
+const states = [
+  "Alabama","Alaska","Arizona","Arkansas","California","Colorado","Connecticut",
+  "Delaware","Florida","Georgia","Hawaii","Idaho","Illinois","Indiana","Iowa",
+  "Kansas","Kentucky","Louisiana","Maine","Maryland","Massachusetts","Michigan",
+  "Minnesota","Mississippi","Missouri","Montana","Nebraska","Nevada",
+  "New Hampshire","New Jersey","New Mexico","New York","North Carolina",
+  "North Dakota","Ohio","Oklahoma","Oregon","Pennsylvania","Rhode Island",
+  "South Carolina","South Dakota","Tennessee","Texas","Utah","Vermont",
+  "Virginia","Washington","West Virginia","Wisconsin","Wyoming"
+];
+
+// Non-overlapping tile positions (abbr -> grid slot)
+const pos = {
+  WA:[1,2], OR:[2,2], CA:[3,1],
+  ID:[2,4], NV:[3,2], AZ:[4,2],
+  MT:[1,5], WY:[2,5], UT:[3,4], NM:[4,4], CO:[3,5],
+  ND:[1,7], SD:[2,7], NE:[3,7], KS:[4,7], OK:[5,7], TX:[5,5],
+  MN:[1,8], IA:[2,8], MO:[3,8], AR:[4,8], LA:[5,8],
+  WI:[1,9], IL:[2,9], KY:[3,9], TN:[4,9], MS:[5,9], AL:[6,9],
+  MI:[1,10], IN:[2,10], OH:[3,10], WV:[4,10], GA:[5,10], FL:[6,10],
+  PA:[3,11], VA:[4,11], SC:[5,11], CT:[6,11],
+  NJ:[3,12], MD:[4,12], NC:[5,12], RI:[6,12],
+
+  VT:[1,11], NH:[2,11], ME:[1,12], MA:[2,12],
+  NY:[2,12], // share with MA -> we'll resolve by moving NY
+};
+
+// Let's correct east placements to avoid overlaps by adding an extra column (13) visually via CSS? We'll keep 12 cols but move some:
+pos.NY = [2,10]; // move NY to avoid overlap (IN uses 2,10) -> move IN
+pos.IN = [2,9];  // move IL? but IL uses 2,9 -> move IL
+pos.IL = [2,8];  // but IA uses 2,8 -> move IA
+pos.IA = [2,7];  // but SD uses 2,7 -> move SD
+pos.SD = [2,6];  // new
+pos.ND = [1,6];  // new
+pos.NE = [3,6];
+pos.KS = [4,6];
+pos.OK = [5,6];
+pos.MN = [1,7];
+pos.MO = [3,7];
+pos.AR = [4,7];
+pos.LA = [5,7];
+pos.NH = [2,11];
+pos.MA = [2,12];
+pos.DE = [5,11]; // conflicts SC. We'll place DE at 4,13? can't. We'll place in row 4 col 9? conflict TN. We'll place DE at 4,12? conflict MD. We'll add a small "mini east" row 7.
+
+const extra = {
+  AK:[7,1], HI:[7,2], DE:[7,11], DC:[7,12] // DC unused; just spacing
+};
+
+// Render grid (12 cols x 7 rows)
+const COLS = 12, ROWS = 7;
+const grid = document.getElementById("grid");
+const msg = document.getElementById("msg");
+const status = document.getElementById("status");
+const input = document.getElementById("guess");
+const btn = document.getElementById("btn");
+const reset = document.getElementById("reset");
+
+const abbrByName = {
+  "Alabama":"AL","Alaska":"AK","Arizona":"AZ","Arkansas":"AR","California":"CA","Colorado":"CO","Connecticut":"CT",
+  "Delaware":"DE","Florida":"FL","Georgia":"GA","Hawaii":"HI","Idaho":"ID","Illinois":"IL","Indiana":"IN","Iowa":"IA",
+  "Kansas":"KS","Kentucky":"KY","Louisiana":"LA","Maine":"ME","Maryland":"MD","Massachusetts":"MA","Michigan":"MI",
+  "Minnesota":"MN","Mississippi":"MS","Missouri":"MO","Montana":"MT","Nebraska":"NE","Nevada":"NV",
+  "New Hampshire":"NH","New Jersey":"NJ","New Mexico":"NM","New York":"NY","North Carolina":"NC",
+  "North Dakota":"ND","Ohio":"OH","Oklahoma":"OK","Oregon":"OR","Pennsylvania":"PA","Rhode Island":"RI",
+  "South Carolina":"SC","South Dakota":"SD","Tennessee":"TN","Texas":"TX","Utah":"UT","Vermont":"VT",
+  "Virginia":"VA","Washington":"WA","West Virginia":"WV","Wisconsin":"WI","Wyoming":"WY"
+};
+
+const guessed = new Set();
+
+function normalize(s){
+  return s.trim().toLowerCase().replace(/\s+/g,' ');
+}
+const normalizedMap = new Map(states.map(n => [normalize(n), n]));
+
+function coordFor(abbr){
+  if (extra[abbr]) return extra[abbr];
+  if (pos[abbr]) return pos[abbr];
+  return null;
+}
+
+function buildGrid(){
+  grid.innerHTML = "";
+  // build empty cells
+  const cells = [];
+  for(let r=1;r<=ROWS;r++){
+    for(let c=1;c<=COLS;c++){
+      cells.push({r,c});
+    }
+  }
+
+  const filled = new Set();
+
+  // place tiles for 50 states
+  for(const name of states){
+    const abbr = abbrByName[name];
+    const coord = coordFor(abbr);
+    if(!coord) continue;
+    filled.add(coord.join(","));
+  }
+
+  // render cells
+  for(const cell of cells){
+    const key = cell.r + "," + cell.c;
+    const stateHere = findStateAt(cell.r, cell.c);
+    const div = document.createElement("div");
+
+    if(!stateHere){
+      div.className = "tile empty";
+      grid.appendChild(div);
+      continue;
+    }
+
+    div.className = "tile";
+    div.id = "tile-" + stateHere.abbr;
+    div.style.gridRow = cell.r;
+    div.style.gridColumn = cell.c;
+    div.title = stateHere.name;
+    div.innerHTML = `<span>${stateHere.abbr}</span>`;
+    grid.appendChild(div);
+  }
+}
+
+function findStateAt(r,c){
+  for(const name of states){
+    const abbr = abbrByName[name];
+    const coord = coordFor(abbr);
+    if(coord && coord[0]===r && coord[1]===c) return {abbr, name};
+  }
+  return null;
+}
+
+function updateStatus(){
+  status.textContent = `Guessed: ${guessed.size} / 50`;
+}
+
+function flash(text, good=false){
+  msg.style.color = good ? "#0a5a0a" : "#b00020";
+  msg.textContent = text;
+  setTimeout(()=>{ msg.textContent=""; }, 1200);
+}
+
+function mark(abbr){
+  const el = document.getElementById("tile-" + abbr);
+  if(el) el.classList.add("guessed");
+}
+
+function submit(){
+  const raw = input.value;
+  const norm = normalize(raw);
+  input.value = "";
+
+  if(!norm){ return; }
+
+  const proper = normalizedMap.get(norm);
+  if(!proper){
+    flash("Not a state name. Try again.");
+    return;
+  }
+
+  const abbr = abbrByName[proper];
+  if(guessed.has(abbr)){
+    flash("Already guessed!");
+    return;
+  }
+
+  guessed.add(abbr);
+  mark(abbr);
+  updateStatus();
+  flash("Correct!", true);
+
+  if(guessed.size === 50){
+    flash("🎉 All 50 states! Great job!", true);
+  }
+}
+
+btn.addEventListener("click", submit);
+input.addEventListener("keydown", (e)=>{
+  if(e.key === "Enter") submit();
+});
+reset.addEventListener("click", ()=>{
+  guessed.clear();
+  buildGrid();
+  updateStatus();
+  flash("Reset!");
+});
+
+buildGrid();
+updateStatus();
+</script>
+</body>
+</html>
